@@ -1,0 +1,84 @@
+import { useState } from 'react';
+import { Trophy, Home, Search, Bell, User, BookOpen, AlertCircle, LogOut } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
+import { NavIcon } from '@/components/NavIcon';
+import { Header } from '@/components/Header';
+import { PostComposer } from '@/components/PostComposer';
+import { PostCard } from '@/components/PostCard';
+import { ProfileView } from '@/components/ProfileView';
+import { RightSidebar } from '@/components/RightSidebar';
+import { NotificationsDropdown } from '@/components/NotificationsDropdown';
+import { CreateMatchModal } from '@/components/modals/CreateMatchModal';
+import { RatingModal } from '@/components/modals/RatingModal';
+import { UserProfileModal } from '@/components/modals/UserProfileModal';
+import { SearchView } from '@/components/sections/SearchView';
+import { AcademyView } from '@/components/sections/AcademyView';
+import { LMGView } from '@/components/sections/LMGView';
+import { SAMPLE_POSTS, BOT_USERS, Post, Position } from '@/lib/data';
+
+type NavSection = 'home' | 'search' | 'academy' | 'lmg' | 'notifications' | 'profile';
+
+export default function Index() {
+  const { user, logout } = useAuth();
+  const [posts, setPosts] = useState<Post[]>(SAMPLE_POSTS);
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [activeNav, setActiveNav] = useState<NavSection>('home');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [newPostText, setNewPostText] = useState('');
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+
+  const currentUser = user ? { ...user, id: user.id, qorsScore: user.qorsScore || 7.5, matchesPlayed: user.matchesPlayed || 42, stats: user.stats || { mvp: 5, goals: 12, assists: 8 }, followers: user.followers || 156, following: user.following || 89, fairPlayBadge: user.fairPlayBadge || false, reliability: user.reliability || 'Yeni', role: user.role || 'Oyuncu' } : null;
+
+  const filteredPosts = posts.filter((p) => { const categoryMatch = activeCategory === 'all' ? true : activeCategory === 'lmg' ? p.category === 'lmg' || p.urgency === 'Acil' : p.category === activeCategory; const searchMatch = searchTerm === '' ? true : p.title.toLowerCase().includes(searchTerm.toLowerCase()); return categoryMatch && searchMatch; });
+
+  const handleLike = (postId: string) => { setPosts(posts.map(p => p.id === postId ? { ...p, isLiked: !p.isLiked, likes: p.isLiked ? p.likes - 1 : p.likes + 1 } : p)); };
+  const handleSave = (postId: string) => { setPosts(posts.map(p => p.id === postId ? { ...p, isSaved: !p.isSaved } : p)); const post = posts.find(p => p.id === postId); if (post?.isSaved) { toast.success('Kaydedilenlerden çıkarıldı'); } else { toast.success('Kaydedildi!'); } };
+  const handleDeletePost = (postId: string) => { setPosts(posts.filter(p => p.id !== postId)); toast.success('Gönderi silindi'); };
+  const handleSharePost = (imageUrl?: string) => { if (!newPostText.trim() || !currentUser) return; const newPost: Post = { id: `post-${Date.now()}`, type: 'status', category: 'all', user: currentUser.name, userId: currentUser.id, avatar: currentUser.avatar, title: newPostText, thumbnail: imageUrl, likes: 0, isLiked: false, isSaved: false, time: 'Az önce', qorsScore: currentUser.qorsScore, comments: [] }; setPosts([newPost, ...posts]); setNewPostText(''); toast.success('Paylaşıldı!'); };
+  const handleAddComment = (postId: string, text: string) => { if (!currentUser) return; setPosts(posts.map(p => p.id === postId ? { ...p, comments: [...p.comments, { id: `c-${Date.now()}`, user: currentUser.name, userId: currentUser.id, avatar: currentUser.avatar, text, time: 'Az önce' }] } : p)); };
+  const handleCreateMatch = (data: any) => { if (!currentUser) return; const newPost: Post = { id: `post-${Date.now()}`, type: 'transfer', category: 'lmg', user: currentUser.name, userId: currentUser.id, avatar: currentUser.avatar, title: data.title, description: data.description, location: data.location, timeSpec: `${data.date} ${data.time}`, price: data.price, urgency: data.urgency, subType: 'oyuncu', likes: 0, isLiked: false, isSaved: false, time: 'Az önce', qorsScore: currentUser.qorsScore, comments: [] }; setPosts([newPost, ...posts]); toast.success('Maç oluşturuldu!'); };
+  const handleRatingSubmit = (ratings: Record<string, number>, position: Position) => { console.log('Ratings:', ratings, 'Position:', position); toast.success('Değerlendirme gönderildi!'); };
+  const handleNavClick = (navId: string) => { if (navId !== 'notifications') { setShowNotifications(false); } setActiveNav(navId as NavSection); };
+  const handleNotificationsClick = () => { setShowNotifications(!showNotifications); if (!showNotifications) { setActiveNav('notifications'); } };
+  const handleUserClick = (userId: string) => { const botUser = BOT_USERS.find(u => u.id === userId); if (botUser) { setSelectedUserId(userId); } };
+  const handleCategorySelect = (category: string) => { setActiveCategory(category); setActiveNav('home'); };
+  const handleLogout = () => { toast.info('Çıkış yapılıyor...'); setTimeout(() => { logout(); }, 500); };
+
+  const savedPosts = posts.filter(p => p.isSaved);
+
+  if (!currentUser) return null;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground font-sans flex overflow-hidden">
+      {isCreateModalOpen && <CreateMatchModal onClose={() => setIsCreateModalOpen(false)} onSubmit={handleCreateMatch} />}
+      {isRatingModalOpen && <RatingModal onClose={() => setIsRatingModalOpen(false)} onSubmit={handleRatingSubmit} playerName="Maç Performansı" playerPosition={currentUser.position} />}
+      {selectedUserId && <UserProfileModal userId={selectedUserId} onClose={() => setSelectedUserId(null)} />}
+
+      <aside className="w-20 bg-card flex flex-col items-center py-6 border-r border-border z-20 shrink-0">
+        <button onClick={() => { setActiveNav('home'); setActiveCategory('all'); }} className="mb-8 group"><div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center shadow-glow animate-pulse-glow group-hover:scale-110 transition-transform"><Trophy className="text-primary-foreground w-7 h-7" strokeWidth={2.5} /></div></button>
+        <nav className="flex-1 flex flex-col gap-2 w-full">
+          <NavIcon icon={Home} label="Anasayfa" id="home" activeNav={activeNav} onClick={handleNavClick} />
+          <NavIcon icon={Search} label="Keşfet" id="search" activeNav={activeNav} onClick={handleNavClick} />
+          <NavIcon icon={BookOpen} label="Qors Akademi" id="academy" activeNav={activeNav} onClick={handleNavClick} />
+          <NavIcon icon={AlertCircle} label="LMG (Acil)" id="lmg" activeNav={activeNav} onClick={handleNavClick} />
+          <div className="relative w-full" onClick={(e) => e.stopPropagation()}><NavIcon icon={Bell} label="Bildirimler" id="notifications" activeNav={showNotifications ? 'notifications' : activeNav} onClick={handleNotificationsClick} badge={3} />{showNotifications && <NotificationsDropdown onOpenRating={() => { setIsRatingModalOpen(true); setShowNotifications(false); }} onClose={() => setShowNotifications(false)} />}</div>
+          <NavIcon icon={User} label="Profilim" id="profile" activeNav={activeNav} onClick={handleNavClick} />
+        </nav>
+        <div className="mt-auto space-y-4"><button onClick={handleLogout} className="w-10 h-10 rounded-full bg-surface flex items-center justify-center hover:bg-destructive/20 hover:text-destructive transition-all" title="Çıkış Yap"><LogOut className="w-5 h-5" /></button><button onClick={() => setActiveNav('profile')} className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-border hover:ring-primary transition-all"><img src={currentUser.avatar} alt="Profil" className="w-full h-full object-cover" /></button></div>
+      </aside>
+
+      <main className="flex-1 overflow-y-auto scrollbar-thin" onClick={() => setShowNotifications(false)}>
+        {activeNav === 'home' && (<><Header activeCategory={activeCategory} setActiveCategory={setActiveCategory} onOpenModal={() => setIsCreateModalOpen(true)} searchTerm={searchTerm} setSearchTerm={setSearchTerm} /><PostComposer newPostText={newPostText} setNewPostText={setNewPostText} onSharePost={handleSharePost} userAvatar={currentUser.avatar} /><div className="p-6"><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">{filteredPosts.length === 0 ? (<div className="col-span-full py-20 text-center text-muted-foreground border-2 border-dashed border-border rounded-2xl"><Search className="w-12 h-12 mx-auto mb-4 opacity-50" /><p className="text-xl font-bold">Henüz gönderi yok</p><p className="text-sm mt-2">İlk gönderiyi sen paylaş!</p></div>) : (filteredPosts.map((post, index) => (<div key={post.id} style={{ opacity: 0, animation: 'fadeInUp 0.5s ease-out forwards', animationDelay: `${index * 0.05}s` }}><PostCard post={post} currentUserId={currentUser.id} onLike={() => handleLike(post.id)} onSave={() => handleSave(post.id)} onDelete={() => handleDeletePost(post.id)} onApply={post.type === 'transfer' ? () => toast.success('Başvurunuz iletildi!') : undefined} onAddComment={(text) => handleAddComment(post.id, text)} onUserClick={handleUserClick} /></div>)))}</div></div></>)}
+        {activeNav === 'search' && <SearchView onCategorySelect={handleCategorySelect} />}
+        {activeNav === 'academy' && <AcademyView />}
+        {activeNav === 'lmg' && <LMGView onCreateMatch={() => setIsCreateModalOpen(true)} onUserClick={handleUserClick} />}
+        {activeNav === 'profile' && <ProfileView user={currentUser} posts={savedPosts} onBack={() => setActiveNav('home')} isCurrentUser={true} />}
+      </main>
+      <RightSidebar onUserClick={handleUserClick} />
+    </div>
+  );
+}
